@@ -44,6 +44,7 @@ struct Layer: Identifiable, Codable {
 struct Project: Codable {
     var layers: [Layer]
     var selected = 0
+    var selection: Bitmap?
     var size: CGSize { layers[0].image.size }
     var current: Layer {
         get { layers[selected] }
@@ -59,12 +60,13 @@ struct Project: Codable {
         selected += 1
         layers.insert(Layer(image:image,name:name ?? String(format:"%02d",layers.count+1)),at:selected)
     }
-    mutating func paint(_ points:[CGPoint], width:CGFloat, color:UIColor, erase:Bool) {
+    mutating func paint(_ points:[CGPoint], width:CGFloat, color:UIColor, erase:Bool,pencil:Bool = false) {
         guard !points.isEmpty else { return }
         let l = current
         let inverse = l.transform.inverted()
         current.image = raster(size) { c in
             l.image.draw(at:.zero)
+            c.setShouldAntialias(!pencil)
             let path = CGMutablePath()
             let start = points[0].applying(inverse)
             path.move(to:start)
@@ -85,6 +87,7 @@ struct Project: Codable {
         }
     }
     mutating func reframe(_ rect:CGRect, rotate:Bool = false) {
+        selection = nil
         let output = rotate ? CGSize(width:rect.height,height:rect.width) : rect.size
         layers = layers.map { layer in
             var result = layer

@@ -21,6 +21,10 @@ extension Editor {
                     if let image = comparing ? studio.layer.image : studio.preview {
                         Image(uiImage:image).resizable().interpolation(.high)
                     }
+                    if let selection = studio.project.selection {
+                        Image(uiImage:selection.wrappedValue).renderingMode(.template).resizable()
+                            .foregroundColor(accent.opacity(0.26))
+                    }
                     if let r = cropRect,tool == .crop {
                         Rectangle().stroke(.white,style:StrokeStyle(lineWidth:2,dash:[6,3]))
                             .frame(width:r.width*scale,height:r.height*scale)
@@ -29,10 +33,15 @@ extension Editor {
                     if let s = source,tool == .clone {
                         Image(systemName:"scope").foregroundColor(.white).shadow(radius:2).position(x:s.x*scale,y:s.y*scale)
                     }
-                    if !points.isEmpty {
-                        Path { path in
-                            path.addLines(points.map { CGPoint(x:$0.x*scale,y:$0.y*scale) })
-                        }.stroke(tool == .brush ? ink : accent.opacity(0.6),style:StrokeStyle(lineWidth:tool == .lasso ? 2 : width*scale,lineCap:.round,lineJoin:.round))
+                    if let a = points.first,let b = points.last {
+                        if tool.shape || [.box,.oval,.gradient,.ruler].contains(tool) {
+                            Path(shapePath(tool,a,b,sides)).applying(CGAffineTransform(scaleX:scale,y:scale))
+                                .stroke(accent,style:StrokeStyle(lineWidth:2,dash:[5,3]))
+                        } else if !tool.region && tool != .picker {
+                            Path { path in
+                                path.addLines(points.map { CGPoint(x:$0.x*scale,y:$0.y*scale) })
+                            }.stroke(tool == .brush || tool == .pencil ? ink : accent.opacity(0.6),style:StrokeStyle(lineWidth:tool.geometric ? 2 : width*scale,lineCap:.round,lineJoin:.round))
+                        }
                     }
                 }.frame(width:w,height:h).clipped().shadow(color:.black.opacity(0.4),radius:9)
                     .offset(pan)
@@ -67,23 +76,14 @@ extension Editor {
                 if movingFrom == nil { movingFrom = studio.layer.offset; studio.checkpoint() }
                 studio.project.current.offset = CGSize(width:(movingFrom?.width ?? 0)+delta.width/factor,height:(movingFrom?.height ?? 0)+delta.height/factor)
                 studio.render()
-            } else if [.brush,.erase,.mask,.lasso,.clone].contains(tool) && studio.layer.visible {
+            } else if ![.adjust,.text,.move].contains(tool) && (studio.layer.visible || tool.selectionTool || tool == .ruler || tool == .zoomIn) {
                 if points.isEmpty { points.append(start) }
                 points.append(pt)
             }
         }.onEnded { _ in
             defer { points = []; movingFrom = nil }
             if tool == .move && movingFrom != nil { studio.save() }
-            guard !points.isEmpty else { return }
-            switch tool {
-            case .brush,.erase: studio.edit { $0.paint(points,width:width,color:UIColor(ink),erase:tool == .erase) }
-            case .mask: studio.edit { $0.maskStroke(points,width:width,reveal:reveal) }
-            case .lasso: if points.count > 2 { studio.edit { $0.lasso(points) } }
-            case .clone:
-                if let source { studio.edit { $0.clone(points,source:source,width:width) } }
-                else { source = points.first }
-            default: break
-            }
+            applyPath()
         }
     }
 
@@ -124,8 +124,8 @@ extension Editor {
                 if rotateControl { control(property(\.angle),-180...180) }
                 else { control(property(\.scale),0.05...4) }
                 Button { studio.edit { $0.current.offset = .zero; $0.current.angle = 0; $0.current.scale = 1 } } label: { glyph("arrow.counterclockwise") }
-            case .brush,.erase,.mask,.clone:
-                if tool == .brush { ColorPicker("",selection:$ink).labelsHidden() }
+            case .brush,.pencil,.erase,.mask,.clone:
+                if tool == .brush || tool == .pencil { ColorPicker("",selection:$ink).labelsHidden() }
                 if tool == .mask {
                     Button(t(reveal ? "Вернуть|Reveal|显示" : "Скрыть|Hide|隐藏")) { reveal.toggle() }
                     Button { studio.edit { $0.current.mask = nil } } label: { Image(systemName:"trash") }
@@ -134,10 +134,6 @@ extension Editor {
                     Button(t(source == nil ? "Укажите источник|Tap source|点按取样" : "Новый источник|Resample|重新取样")) { source = nil }
                 }
                 control($width,1...450,tracked:false)
-            case .lasso:
-                Text(t("Обведите область для маски|Trace a layer mask|描绘蒙版区域"))
-                Spacer()
-                Button { studio.edit { $0.current.mask = nil } } label: { glyph("trash") }
             case .text:
                 Button { showType = true } label: { Label(t("Добавить текст|Add text|添加文字"),systemImage:"plus") }
                 Spacer()
@@ -151,6 +147,7 @@ extension Editor {
                 Text(t("Разведите пальцы для увеличения|Pinch to zoom|双指缩放"))
                 Spacer()
                 Button("100%") { resetView() }
+            default: extraOptions
             }
         }.font(.subheadline.weight(.medium))
     }

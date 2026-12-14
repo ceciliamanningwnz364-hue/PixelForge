@@ -91,6 +91,7 @@ final class Studio: ObservableObject {
             var images = Set<ObjectIdentifier>()
             var bytes = 0
             for p in undoStack + [project] {
+                if let mask = p.selection?.wrappedValue, images.insert(ObjectIdentifier(mask)).inserted { bytes += Int(mask.size.width*mask.size.height)*4 }
                 for l in p.layers where images.insert(ObjectIdentifier(l.image)).inserted {
                     bytes += Int(l.image.size.width*l.image.size.height)*4
                 }

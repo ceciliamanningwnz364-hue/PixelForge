@@ -77,3 +77,52 @@ extension Tests {
         XCTAssertEqual(try pixel(p)[3],0)
     }
 }
+
+extension Tests {
+    func testConnectedColorAndTolerance() throws {
+        var p = Project.blank(size)
+        p.drawShape(.rectangle,CGPoint(x:25,y:0),CGPoint(x:38,y:64),color:.black,secondary:.white,width:1,filled:true,sides:4)
+        let pixels = try XCTUnwrap(Pixels(p.current.image))
+        let seed = CGPoint(x:5,y:5)
+        let left = try XCTUnwrap(pixels.region(at:seed,tolerance:0,connected:true))
+        p.cutout(left,color:.red)
+        XCTAssertLessThan(try pixel(p,5,5)[1],5)
+        XCTAssertGreaterThan(try pixel(p,55,5)[1],250)
+        let both = try XCTUnwrap(pixels.region(at:seed,tolerance:0,connected:false))
+        p.cutout(both,color:nil)
+        XCTAssertEqual(try pixel(p,55,5)[3],0)
+        XCTAssertEqual(try pixel(p,32,5)[3],255)
+        let all = try XCTUnwrap(pixels.region(at:seed,tolerance:255,connected:true))
+        p.cutout(all,color:nil)
+        XCTAssertEqual(try pixel(p)[3],0)
+    }
+    func testSelectionsLimitPainting() throws {
+        var p = Project.blank(size)
+        let box = try XCTUnwrap(p.marquee(.box,[CGPoint.zero,CGPoint(x:48,y:20)]))
+        let oval = try XCTUnwrap(p.marquee(.oval,[CGPoint.zero,CGPoint(x:20,y:20)]))
+        p.select(box,mode:.replace)
+        p.select(oval,mode:.subtract)
+        let before = p.current.image
+        p.paint([CGPoint(x:1,y:10),CGPoint(x:62,y:10)],width:10,color:.black,erase:false)
+        p.constrain(before)
+        XCTAssertGreaterThan(try pixel(p,10,10)[0],250)
+        XCTAssertLessThan(try pixel(p,30,10)[0],5)
+        XCTAssertGreaterThan(try pixel(p,54,10)[0],250)
+        p.invertSelection()
+        p.select(oval,mode:.intersect)
+        p.select(box,mode:.add)
+        let data = try PropertyListEncoder().encode(p)
+        XCTAssertNotNil(try PropertyListDecoder().decode(Project.self,from:data).selection)
+    }
+    func testGradientAndTools() throws {
+        XCTAssertEqual(Set(Tool.groups.flatMap { $0 }),Set(Tool.allCases))
+        var p = Project.blank(size)
+        p.drawShape(.gradient,CGPoint(x:0,y:0),CGPoint(x:64,y:0),color:.black,secondary:.white,width:1,filled:true,sides:4)
+        let first = try pixel(p)[0]
+        XCTAssertLessThan(try pixel(p,3,3)[0],try pixel(p,60,3)[0])
+        p.retouch(.burn,path:[CGPoint(x:32,y:32)],width:15,strength:1,boost:false)
+        XCTAssertLessThan(try pixel(p)[0],first)
+        p.retouch(.dodge,path:[CGPoint(x:32,y:32)],width:15,strength:1,boost:false)
+        XCTAssertEqual(Double(try pixel(p)[0]),Double(first),accuracy:5)
+    }
+}

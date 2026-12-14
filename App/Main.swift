@@ -6,16 +6,6 @@ import UniformTypeIdentifiers
     var body: some Scene { WindowGroup { Editor().preferredColorScheme(.dark) } }
 }
 
-enum Tool: Int, CaseIterable {
-    case move, adjust, brush, erase, mask, lasso, clone, text, crop, hand
-    var symbol: String {
-        ["arrow.up.and.down.and.arrow.left.and.right","slider.horizontal.3","paintbrush.pointed","eraser","circle.lefthalf.filled","lasso","seal","textformat","crop","hand.draw"][rawValue]
-    }
-    var name: String {
-        ["Сдвиг|Move|移动","Эффекты|Effects|效果","Кисть|Brush|画笔","Ластик|Erase|橡皮","Маска|Mask|蒙版","Лассо|Lasso|套索","Штамп|Clone|仿制","Текст|Type|文字","Кадр|Crop|裁剪","Обзор|Pan|平移"][rawValue]
-    }
-}
-
 struct SharedFile: Identifiable {
     let id = UUID()
     let url: URL
@@ -33,6 +23,17 @@ struct Editor: View {
     @AppStorage("language") var language = Locale.preferredLanguages.first?.hasPrefix("ru") == true ? 0 : (Locale.preferredLanguages.first?.hasPrefix("zh") == true ? 2 : 1)
     @Environment(\.scenePhase) var phase
     @State var tool = Tool.adjust
+    @State var combine = CombineMode.replace
+    @State var tolerance = 32.0
+    @State var strength = 40.0
+    @State var connected = true
+    @State var sampleAll = false
+    @State var filled = true
+    @State var linear = true
+    @State var boost = false
+    @State var sides = 6
+    @State var measurement = ""
+    @State var secondaryInk = Color.white
     @State var effect = Effect.gaussian
     @State var ink = Color.indigo
     @State var width = 40.0
@@ -146,7 +147,8 @@ struct Editor: View {
     var status: some View {
         HStack {
             Button { resetView() } label: { Text(String(format:"%.0f%%",zoom*100)).foregroundColor(accent) }
-            Text(size.widthHeight)
+            if studio.project.selection != nil || tool.selectionTool { selectionMenu }
+            Text(size.widthHeight).lineLimit(1).minimumScaleFactor(0.7)
             Spacer()
             Image(systemName:studio.saving ? "clock" : "internaldrive")
             Button { showLayers = true } label: {
@@ -156,13 +158,15 @@ struct Editor: View {
         }.font(.caption.monospacedDigit()).foregroundColor(.secondary).padding(.horizontal,16).frame(height:32)
     }
     var tools: some View {
-        ScrollView(.horizontal,showsIndicators:false) {
+        HStack(spacing:0) {
+            toolMenu
+            Divider().frame(height:38)
+            ScrollViewReader { reader in
+            ScrollView(.horizontal,showsIndicators:false) {
             HStack(spacing:4) {
-                ForEach(Tool.allCases,id:\.rawValue) { item in
+                ForEach(Tool.groups.flatMap { $0 },id:\.rawValue) { item in
                     Button {
-                        tool = item
-                        points = []; source = nil; cropRect = nil
-                        if item == .text { showType = true }
+                        activate(item)
                     } label: {
                         VStack(spacing:6) {
                             Image(systemName:item.symbol).font(.system(size:19,weight:.medium)).frame(height:23)
@@ -170,9 +174,13 @@ struct Editor: View {
                         }.frame(minWidth:55).padding(.horizontal,4).frame(height:57)
                             .foregroundColor(tool == item ? accent : .white.opacity(0.8))
                             .background(tool == item ? accent.opacity(0.14) : Color.clear,in:RoundedRectangle(cornerRadius:13))
-                    }.accessibilityIdentifier("tool"+String(item.rawValue))
+                    }.id(item.rawValue).accessibilityIdentifier("tool"+String(item.rawValue))
                 }
             }.padding(.horizontal,10).padding(.vertical,6)
+            }.onChange(of:tool) { item in
+                withAnimation { reader.scrollTo(item.rawValue,anchor:.center) }
+            }
+            }
         }.fixedSize(horizontal:false,vertical:true)
     }
 }
