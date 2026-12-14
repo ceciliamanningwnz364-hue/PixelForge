@@ -16,7 +16,7 @@ jobs:
           test -s Payload/PixelForge.app/index.html
           test -x Payload/PixelForge.app/PixelForge
           plutil -lint Payload/PixelForge.app/Info.plist
-          lipo -verify_arch arm64 Payload/PixelForge.app/PixelForge
+          lipo Payload/PixelForge.app/PixelForge -verify_arch arm64
           cmp App/index.html Payload/PixelForge.app/index.html
           zip -qr PixelForge-unsigned.ipa Payload
           unzip -t PixelForge-unsigned.ipa
