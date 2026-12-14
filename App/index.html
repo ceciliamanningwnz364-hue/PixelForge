@@ -99,7 +99,8 @@ function draw(){
  ctx.clearRect(0,0,view.width,view.height)
  for(const l of layers)if(l.visible){
   ctx.save();ctx.globalAlpha=l.fx[9]/100;ctx.globalCompositeOperation=l.mode
-  ctx.drawImage(filtered(l),l.x,l.y);ctx.restore()
+  const painting=stroke?.l===l&&stroke.tool!==5
+  ctx.drawImage(painting?l.c:filtered(l),l.x,l.y);ctx.restore()
  }
  $('#back').disabled=!undo.length;$('#forward').disabled=!redo.length
  $('footer').textContent=view.width+' × '+view.height+'   ·   '+t('Слой|Layer|图层')+' '+(index+1)+' / '+layers.length+(active().visible?'':' ◌')
@@ -130,6 +131,7 @@ function refresh(){
  draw()
  const bar=$('section'),nav=$('nav')
  nav.replaceChildren();bar.replaceChildren()
+ document.documentElement.lang=['ru','en','zh-Hans'][lang.selectedIndex]
  function button(label,fn,parent=bar){
   let b=document.createElement('button');b.textContent=label;b.onclick=fn;parent.append(b);return b
  }
@@ -149,6 +151,7 @@ function refresh(){
   b.insertAdjacentHTML('afterbegin','<i>'+['⊞','✧','✎','◇','T','✥','▱'][i]+'</i>')
   if(i===tool)b.className='on'
  })
+ nav.querySelector('.on').scrollIntoView({block:'nearest',inline:'nearest'})
  $('#save').textContent=t('Экспорт|Export|导出')
  const l=active()
  function change(fn){checkpoint();fn();refresh()}
@@ -208,11 +211,12 @@ view.onpointermove=e=>{
  }
  stroke.p=[x,y];draw()
 }
-view.onlostpointercapture=view.onpointercancel=view.onpointerup=e=>{if(stroke?.id===e.pointerId)stroke=null}
+view.onlostpointercapture=view.onpointercancel=view.onpointerup=e=>{if(stroke?.id===e.pointerId){stroke=null;draw()}}
 $('#save').onclick=()=>{
+ if(stroke)return
  const data=view.toDataURL('image/png')
  if(window.webkit?.messageHandlers?.exportPNG)window.webkit.messageHandlers.exportPNG.postMessage(data.split(',')[1])
- else{let a=document.createElement('a');a.href=data;a.download='PixelForge.png';a.click()}
+ else{let a=document.createElement('a');a.href=data;a.download='PixelForge.png';document.body.append(a);a.click();a.remove()}
 }
 lang.onchange=refresh;refresh()
 </script>
