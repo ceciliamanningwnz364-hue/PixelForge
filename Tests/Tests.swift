@@ -42,3 +42,38 @@ final class Tests:XCTestCase {
         XCTAssertNotEqual(original,output)
     }
 }
+
+extension Tests {
+    func pixel(_ p:Project,_ x:Int = 32,_ y:Int = 32) throws -> [UInt8] {
+        let cg = try XCTUnwrap(Engine.render(p)?.cgImage?.cropping(to:CGRect(x:x,y:y,width:1,height:1)))
+        var bytes = [UInt8](repeating:0,count:4)
+        try bytes.withUnsafeMutableBytes { raw in
+            let c = try XCTUnwrap(CGContext(data:raw.baseAddress,width:1,height:1,bitsPerComponent:8,bytesPerRow:4,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue))
+            c.draw(cg,in:CGRect(x:0,y:0,width:1,height:1))
+        }
+        return bytes
+    }
+    func testGaussianAndMaskPixels() throws {
+        var p = Project.blank(size)
+        let pt = CGPoint(x:32,y:32)
+        p.paint([pt],width:6,color:.black,erase:false)
+        XCTAssertLessThan(try pixel(p)[0],5)
+        p.current.effects[Effect.gaussian.rawValue] = 5
+        let luminance = try pixel(p)[0]
+        XCTAssertTrue((1...254).contains(luminance))
+        XCTAssertEqual(Double(try pixel(p,35,32)[0]),Double(try pixel(p,32,35)[0]),accuracy:3)
+        p.maskStroke([pt],width:10,reveal:false)
+        XCTAssertEqual(try pixel(p)[3],0)
+        p.maskStroke([pt],width:10,reveal:true)
+        XCTAssertEqual(try pixel(p)[3],255)
+    }
+    func testCloneAndEraser() throws {
+        var p = Project.blank(size)
+        let pt = CGPoint(x:32,y:32)
+        p.paint([pt],width:12,color:.red,erase:false)
+        p.clone([CGPoint(x:18,y:32)],source:pt,width:8)
+        XCTAssertLessThan(try pixel(p,18,32)[1],5)
+        p.paint([pt],width:8,color:.black,erase:true)
+        XCTAssertEqual(try pixel(p)[3],0)
+    }
+}

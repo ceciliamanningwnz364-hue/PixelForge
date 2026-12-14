@@ -4,7 +4,7 @@ extension Editor {
     var stage: some View {
         GeometryReader { area in
             let fit = max(0.001,min((area.size.width-24)/size.width,(area.size.height-24)/size.height))
-            let scale = fit * min(10,max(1,zoom*magnify))
+            let scale = fit * CGFloat(min(10,max(1,zoom*Double(magnify))))
             let w = size.width*scale, h = size.height*scale
             ZStack {
                 Color.black.opacity(0.001)
@@ -39,7 +39,7 @@ extension Editor {
             }.frame(width:area.size.width,height:area.size.height).clipped().contentShape(Rectangle())
                 .gesture(drag(area.size,scale))
                 .simultaneousGesture(MagnificationGesture().updating($magnify) { value,state,_ in state = value }.onEnded { v in
-                    zoom = min(10,max(1,zoom*v))
+                    zoom = min(10,max(1,zoom*Double(v)))
                     if zoom == 1 { pan = .zero }
                     points = []
                 })

@@ -4,10 +4,10 @@ permissions:
   contents: read
 jobs:
   native:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - run: |
@@ -21,7 +21,7 @@ jobs:
           lipo Payload/PixelForge.app/PixelForge -verify_arch arm64
           zip -qr PixelForge-unsigned.ipa Payload
           unzip -tq PixelForge-unsigned.ipa
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: PixelForge-unsigned
           path: PixelForge-unsigned.ipa
@@ -33,7 +33,7 @@ jobs:
           xcrun simctl launch "$UDID" org.pixelforge.localeditor
           sleep 5
           xcrun simctl io "$UDID" screenshot Studio.png
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: Studio
           path: Studio.png
