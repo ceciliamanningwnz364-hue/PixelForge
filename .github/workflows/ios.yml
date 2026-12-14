@@ -7,7 +7,9 @@ permissions:
   contents: read
 jobs:
   native:
-    runs-on: macos-15-intel
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+    runs-on: macos-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
@@ -32,9 +34,10 @@ jobs:
         run: |
           UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for r,ds in sorted(json.load(sys.stdin)["devices"].items(),reverse=True) if "iOS" in r for d in ds if d["name"].startswith("iPhone")))')
           xcodebuild test -scheme PixelForge -destination "id=$UDID" -parallel-testing-enabled NO -derivedDataPath build -quiet
+          xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/PixelForge.app
           xcrun simctl launch "$UDID" org.pixelforge.localeditor
-          sleep 5
+          sleep 12
           xcrun simctl io "$UDID" screenshot Studio.png
       - uses: actions/upload-artifact@v6
         with:
