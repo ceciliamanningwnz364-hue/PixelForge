@@ -22,7 +22,11 @@ struct Editor: View {
     @StateObject var studio = Studio()
     @AppStorage("language") var language = Locale.preferredLanguages.first?.hasPrefix("ru") == true ? 0 : (Locale.preferredLanguages.first?.hasPrefix("zh") == true ? 2 : 1)
     @Environment(\.scenePhase) var phase
-    @State var tool = Tool.adjust
+    @State var tool = Tool.foreground
+    @State var draft:LocalFX?
+    @State var localControl = LocalControl.amount
+    @State var paintingSelection = false
+    @State var removeStroke = false
     @State var vertices = [CGPoint]()
     @State var samples = [String]()
     @State var baseline:UIImage?
@@ -75,14 +79,18 @@ struct Editor: View {
     }
     var body: some View {
         VStack(spacing:0) {
-            header
+            header.disabled(draft != nil)
             stage
-            status
-            VStack(spacing:0) {
+            if let active = draft {
+                draftControls(active)
+            } else {
+                if studio.project.selection != nil { selectedActions } else { status }
+                VStack(spacing:0) {
                 options.padding(.horizontal,14).frame(height:64)
                 Divider()
                 tools
             }.background(panel)
+            }
         }
         .background(Color(red:0.055,green:0.059,blue:0.08).ignoresSafeArea())
         .disabled(studio.busy)
@@ -100,7 +108,7 @@ struct Editor: View {
                 if let data = try? await item.loadTransferable(type:Data.self) {
                     studio.load(data,replacing:replacing)
                     resetView()
-                    tool = replacing ? .adjust : .move
+                    activate(replacing ? .foreground : .move)
                 } else { studio.error = "Ошибка импорта|Import failed|导入失败" }
             }
         }
@@ -153,7 +161,8 @@ struct Editor: View {
         HStack {
             Button { resetView() } label: { Text(String(format:"%.0f%%",zoom*100)).foregroundColor(accent) }
             if studio.project.selection != nil || tool.selectionTool { selectionMenu }
-            Text(size.widthHeight).lineLimit(1).minimumScaleFactor(0.7)
+            if (studio.layer.localFX ?? []).isEmpty { Text(size.widthHeight).lineLimit(1).minimumScaleFactor(0.7) }
+            else { stackMenu }
             Spacer()
             Image(systemName:studio.saving ? "clock" : "internaldrive")
             Button { showLayers = true } label: {

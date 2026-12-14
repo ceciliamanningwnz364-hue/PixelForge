@@ -2,7 +2,7 @@ name: iOS
 on:
   workflow_dispatch:
   push:
-    branches: [main, native, tools]
+    branches: [main, native, tools, objects]
 permissions:
   contents: read
 jobs:
@@ -41,7 +41,7 @@ jobs:
           echo "UDID=$UDID" >> "$GITHUB_ENV"
       - name: XCTest
         run: |
-          xcodebuild test -scheme PixelForge -destination "id=$UDID" -parallel-testing-enabled NO -derivedDataPath build -quiet
+          xcodebuild test -scheme PixelForge -destination "id=$UDID" -parallel-testing-enabled NO -derivedDataPath build
       - name: Screenshot
         run: |
           xcrun simctl bootstatus "$UDID" -b

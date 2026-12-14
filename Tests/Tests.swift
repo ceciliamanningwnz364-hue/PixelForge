@@ -174,3 +174,61 @@ extension Tests {
         XCTAssertGreaterThan(try pixel(p,39,32)[0],try pixel(p,32,39)[0])
     }
 }
+
+extension Tests {
+    func testOneInstanceFromTapOrBox() {
+        let map = [1,1,0,2,2,99, 1,1,0,2,2,99, 0,0,0,0,0,99, 3,3,3,0,0,99]
+        func hits(_ target:ObjectTarget) -> IndexSet {
+            target.labels(width:5,height:4,stride:6,size:CGSize(width:500,height:400),allowed:[1,2,3]) { map[$0] }
+        }
+        XCTAssertEqual(hits(.tap(CGPoint(x:450,y:70))),[2])
+        XCTAssertEqual(hits(.tap(CGPoint(x:12,y:350))),[3])
+        XCTAssertTrue(hits(.tap(CGPoint(x:250,y:100))).isEmpty)
+        XCTAssertTrue(hits(.tap(CGPoint(x:-10,y:15))).isEmpty)
+        XCTAssertEqual(hits(.box(CGRect(x:0,y:0,width:310,height:200))),[1])
+        XCTAssertEqual(hits(.all),[1,2,3])
+    }
+
+    func testSeparateBlurAndSecondEffect() throws {
+        var p = Project.blank(size)
+        for x in [16,48] {
+            p.paint([CGPoint(x:x,y:32)],width:8,color:.black,erase:false)
+        }
+        p.refine([CGPoint(x:16,y:32)],width:20,subtract:false)
+        var left = try XCTUnwrap(p.selectedFilter(.gaussian))
+        left.value = 6
+        p.put(left)
+        p.selection = nil
+        let luminance = try pixel(p,16,32)[0]
+        XCTAssertTrue((1...254).contains(luminance))
+        XCTAssertEqual(try pixel(p,48,32)[0],0)
+        p.refine([CGPoint(x:48,y:32)],width:18,subtract:false)
+        let right = try XCTUnwrap(p.selectedFilter(.invert))
+        p.put(right)
+        p.selection = nil
+        XCTAssertEqual(try pixel(p,48,32)[0],255)
+        XCTAssertEqual(try pixel(p,16,32)[0],luminance)
+        left.enabled = false
+        p.put(left)
+        XCTAssertEqual(try pixel(p,16,32)[0],0)
+        XCTAssertEqual(p.current.localFX?.count,2)
+        let restored = try PropertyListDecoder().decode(Project.self,from:PropertyListEncoder().encode(p))
+        XCTAssertEqual(try pixel(restored,48,32)[0],255)
+        XCTAssertEqual(try pixel(restored,16,32)[0],0)
+    }
+
+    func testTransformAndBrushSubtraction() throws {
+        var p = Project.blank(size)
+        p.current.offset = CGSize(width:10,height:0)
+        p.refine([CGPoint(x:35,y:32)],width:25,subtract:false)
+        p.refine([CGPoint(x:35,y:32)],width:5,subtract:true)
+        p.put(try XCTUnwrap(p.selectedFilter(.invert)))
+        p.selection = nil
+        XCTAssertEqual(try pixel(p,35,32)[0],255)
+        XCTAssertEqual(try pixel(p,43,32)[0],0)
+        XCTAssertEqual(try pixel(p,52,32)[0],255)
+        p.reframe(CGRect(x:20,y:10,width:40,height:40))
+        XCTAssertEqual(try pixel(p,23,22)[0],0)
+        XCTAssertEqual(try pixel(p,15,22)[0],255)
+    }
+}

@@ -21,7 +21,7 @@ extension Editor {
                     if let image = studio.preview {
                         Image(uiImage:image).resizable().interpolation(.high)
                     }
-                    if let selection = studio.project.selection, tool != .adjust {
+                    if let selection = studio.project.selection, tool != .adjust && draft == nil {
                         Image(uiImage:selection.wrappedValue).renderingMode(.template).resizable()
                             .foregroundColor(accent.opacity(0.26))
                     }
@@ -40,10 +40,10 @@ extension Editor {
                         }.stroke(accent,lineWidth:2)
                     }
                     if let a = points.first,let b = points.last {
-                        if tool.shape || [.box,.oval,.gradient,.ruler].contains(tool) {
-                            Path(shapePath(tool,a,b,sides)).applying(CGAffineTransform(scaleX:scale,y:scale))
+                        if tool.shape || [.box,.oval,.gradient,.ruler].contains(tool) || (tool == .foreground && !paintingSelection) {
+                            Path(shapePath(tool == .foreground ? .box : tool,a,b,sides)).applying(CGAffineTransform(scaleX:scale,y:scale))
                                 .stroke(accent,style:StrokeStyle(lineWidth:2,dash:[5,3]))
-                        } else if !tool.region && ![.picker,.sampler,.polyLasso,.foreground].contains(tool) {
+                        } else if paintingSelection || (!tool.region && ![.picker,.sampler,.polyLasso,.foreground].contains(tool)) {
                             Path { path in
                                 path.addLines(points.map { CGPoint(x:$0.x*scale,y:$0.y*scale) })
                             }.stroke(tool == .brush || tool == .pencil ? ink : accent.opacity(0.6),style:StrokeStyle(lineWidth:tool.geometric ? 2 : width*scale,lineCap:.round,lineJoin:.round))
@@ -62,6 +62,7 @@ extension Editor {
     }
     func drag(_ area:CGSize,_ factor:CGFloat) -> some Gesture {
         DragGesture(minimumDistance:0).onChanged { value in
+            guard draft == nil else { return }
             guard magnify == 1 else { points = []; return }
             func pixel(_ p:CGPoint) -> CGPoint {
                 CGPoint(x:(p.x-area.width/2-pan.width)/factor+size.width/2,
@@ -88,6 +89,16 @@ extension Editor {
             }
         }.onEnded { value in
             defer { points = []; movingFrom = nil }
+            if var item = draft {
+                if item.effect == .zoom {
+                    let x = (value.location.x-area.width/2-pan.width)/factor+size.width/2
+                    let y = (value.location.y-area.height/2-pan.height)/factor+size.height/2
+                    item.center = CGPoint(x:x,y:y).applying(studio.layer.transform.inverted())
+                    draft = item
+                    studio.render(draft:item)
+                }
+                return
+            }
             if tool == .move && movingFrom != nil { studio.save() }
             if tool == .adjust && effect == .zoom && magnify == 1 {
                 let x = (value.location.x-area.width/2-pan.width)/factor+size.width/2

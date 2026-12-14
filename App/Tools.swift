@@ -57,7 +57,7 @@ enum Tool:Int,CaseIterable {
     var shape:Bool { [.rectangle,.ellipse,.line,.triangle,.star,.polygon].contains(self) }
     var local:Bool { [.blur,.sharpen,.dodge,.burn,.sponge].contains(self) }
     static let groups:[[Tool]] = [
-        [.move,.hand,.zoomIn,.ruler],[.adjust],[.box,.oval,.row,.column,.lasso,.polyLasso,.wand,.foreground],
+        [.foreground,.lasso,.polyLasso,.wand,.box,.oval,.row,.column],[.adjust],[.move,.hand,.zoomIn,.ruler],
         [.brush,.pencil,.picker,.sampler,.replaceColor,.historyBrush],[.erase,.magicErase],[.mask],[.bucket,.gradient],
         [.clone,.blur,.sharpen,.dodge,.burn,.sponge,.smudge],[.text],
         [.rectangle,.ellipse,.triangle,.polygon,.star,.line],[.crop]

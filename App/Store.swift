@@ -47,10 +47,11 @@ final class Studio: ObservableObject {
             }
         }
     }
-    func render(omitting:Effect? = nil) {
+    func render(omitting:Effect? = nil, draft:LocalFX? = nil) {
         revision += 1
         let key = revision
         var snapshot = project
+        if let draft { snapshot.put(draft) }
         if let omitting { snapshot.current.effects[omitting.rawValue] = nil }
         let p = snapshot
         pendingRender?.cancel()
@@ -96,6 +97,10 @@ final class Studio: ObservableObject {
             for p in undoStack + [project] {
                 if let mask = p.selection?.wrappedValue, images.insert(ObjectIdentifier(mask)).inserted { bytes += Int(mask.size.width*mask.size.height)*4 }
                 for layer in p.layers {
+                    for fx in layer.localFX ?? [] {
+                        let mask = fx.mask.wrappedValue
+                        if images.insert(ObjectIdentifier(mask)).inserted { bytes += Int(mask.size.width*mask.size.height)*4 }
+                    }
                     for bitmap in Array((layer.regions ?? [:]).values) + [layer.mask].compactMap({$0}) {
                         let mask = bitmap.wrappedValue
                         if images.insert(ObjectIdentifier(mask)).inserted { bytes += Int(mask.size.width*mask.size.height)*4 }

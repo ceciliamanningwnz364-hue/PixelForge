@@ -4,6 +4,7 @@ extension Editor {
     func activate(_ item:Tool) {
         vertices = []
         tool = item
+        paintingSelection = false
         points = []; source = nil; cropRect = nil; movingFrom = nil
         if item == .text { showType = true }
     }
@@ -59,7 +60,7 @@ extension Editor {
     }
     @ViewBuilder var extraOptions:some View {
         if tool == .foreground {
-            Button(t("Выделить объект|Select subject|选择主体")) { selectForeground() }
+            subjectOptions
         } else if tool == .polyLasso {
             Text(t("Касайтесь вершин|Tap vertices|点按顶点")+" · "+String(vertices.count))
             Spacer()
@@ -137,7 +138,23 @@ extension Editor {
         let p = studio.project
         let tool = self.tool
         if tool == .polyLasso { vertices.append(b); return }
-        if tool == .foreground { return }
+        if tool == .foreground {
+            if paintingSelection {
+                studio.edit { $0.refine(path,width:width,subtract:removeStroke) }
+            } else {
+                let inverse = p.current.transform.inverted()
+                let rect = CGRect(x:a.x,y:a.y,width:b.x-a.x,height:b.y-a.y).standardized
+                let area = rect.applying(inverse)
+                if #available(iOS 17.0, *) {
+                    if rect.width > size.width*0.025 && rect.height > size.height*0.025 {
+                        selectForeground(.box(area))
+                    } else { selectForeground(.tap(b.applying(inverse))) }
+                } else if let mask = p.marquee(.box,path) {
+                    studio.edit { $0.select(mask,mode:combine) }
+                } else { studio.error = "На iOS 16 используйте рамку, лассо или кисть|Use a box, lasso or brush on iOS 16|iOS 16 请用选框、套索或画笔" }
+            }
+            return
+        }
         if tool == .historyBrush && baseline == nil {
             studio.error = "Сначала создайте снимок слоя|Take a layer snapshot first|请先创建图层快照"
             return

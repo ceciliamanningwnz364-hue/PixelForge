@@ -4,14 +4,16 @@ import CoreImage
 
 enum Foreground {
     @available(iOS 17.0, *)
-    static func mask(_ image:UIImage) throws -> UIImage {
+    static func mask(_ image:UIImage, target:ObjectTarget) throws -> UIImage {
         let missing = CocoaError(.fileReadUnknown)
         guard let cg = image.cgImage else { throw missing }
         let request = VNGenerateForegroundInstanceMaskRequest()
         let handler = VNImageRequestHandler(cgImage:cg,options:[:])
         try handler.perform([request])
         guard let observation = request.results?.first, !observation.allInstances.isEmpty else { throw missing }
-        let buffer = try observation.generateScaledMaskForImage(forInstances:observation.allInstances,from:handler)
+        let ids = target.ids(in:observation.instanceMask,size:image.size,allowed:observation.allInstances)
+        guard !ids.isEmpty else { throw missing }
+        let buffer = try observation.generateScaledMaskForImage(forInstances:ids,from:handler)
         let alpha = CIImage(cvPixelBuffer:buffer).applyingFilter("CIMaskToAlpha")
         guard let out = Engine.context.createCGImage(alpha,from:alpha.extent) else { throw missing }
         return UIImage(cgImage:out)
@@ -68,7 +70,7 @@ extension Project {
 }
 
 extension Editor {
-    func selectForeground() {
+    func selectForeground(_ target:ObjectTarget) {
         guard #available(iOS 17.0, *) else {
             studio.error = "Требуется iOS 17|Requires iOS 17|需要 iOS 17"
             return
@@ -77,14 +79,14 @@ extension Editor {
         let mode = combine
         studio.busy = true
         DispatchQueue.global(qos:.userInitiated).async {
-            let result = try? Foreground.mask(project.current.image)
+            let result = try? Foreground.mask(project.current.image,target:target)
             DispatchQueue.main.async {
                 studio.busy = false
                 if let result {
                     let mask = project.inCanvas(result)
                     studio.edit { $0.select(mask,mode:mode) }
                 } else {
-                    studio.error = "Объект не найден|No subject found|未找到主体"
+                    studio.error = "Объект не найден. Обведите его лассо или кистью.|No object here. Use Lasso or the selection brush.|未找到对象，请用套索或选区画笔。"
                 }
             }
         }

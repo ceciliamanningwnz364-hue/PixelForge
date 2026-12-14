@@ -1,7 +1,7 @@
 import UIKit
 import CoreImage
 
-enum Effect: Int, CaseIterable {
+enum Effect: Int, CaseIterable, Codable {
     case gaussian, motion, zoom, exposure, brightness, contrast, saturation, warmth, hue, highlights, shadows, sharpness, bloom, vignette, sepia, mono, invert, pixels, rgb, boxBlur, unsharp, noiseReduction
     var label: String {
         ["Размытие по Гауссу|Gaussian blur|高斯模糊","В движении|Motion blur|动感模糊","Радиальное|Zoom blur|缩放模糊","Экспозиция|Exposure|曝光","Яркость|Brightness|亮度","Контраст|Contrast|对比度","Насыщенность|Saturation|饱和度","Температура|Temperature|色温","Тон|Hue|色相","Света|Highlights|高光","Тени|Shadows|阴影","Резкость|Sharpen|锐化","Свечение|Bloom|辉光","Виньетка|Vignette|暗角","Сепия|Sepia|褐色","Чёрно-белый|Monochrome|黑白","Инверсия|Invert|反色","Мозаика|Pixelate|像素化","Сдвиг RGB|RGB split|色差","Размытие по рамке|Box blur|方框模糊","Контурная резкость|Unsharp mask|USM 锐化","Подавление шума|Noise reduction|降噪"][rawValue]
@@ -34,6 +34,7 @@ struct Layer: Identifiable, Codable {
     var angle = 0.0
     var effects = [Int:Double]()
     var regions: [Int:Bitmap]?
+    var localFX:[LocalFX]?
     var motionAngle: Double?
     var zoomCenter: CGPoint?
     var unsharpRadius: Double?
@@ -114,6 +115,17 @@ struct Project: Codable {
                     mask.wrappedValue.draw(at:.zero)
                 })
             }
+            result.localFX = layer.localFX?.map { fx in
+                var changed = fx
+                changed.mask = transformMask(fx.mask)
+                changed.angle = (fx.angle-layer.angle-(rotate ? 90 : 0)).truncatingRemainder(dividingBy:180)
+                if let point = fx.center {
+                    let old = point.applying(layer.transform)
+                    let pt = CGPoint(x:old.x-rect.minX,y:old.y-rect.minY)
+                    changed.center = rotate ? CGPoint(x:output.width-pt.y,y:pt.x) : pt
+                }
+                return changed
+            }
             result.mask = layer.mask.map(transformMask)
             result.regions = layer.regions?.mapValues(transformMask)
             if let center = layer.zoomCenter {
@@ -149,9 +161,10 @@ enum Engine {
         for l in p.layers where l.visible && l.opacity > 0 {
             guard var img = CIImage(image:l.image) else { return nil }
             let center = CIVector(x:bounds.midX,y:bounds.midY)
-            let focus = l.zoomCenter.map { CIVector(x:$0.x,y:size.height-$0.y) } ?? center
-            for e in Effect.allCases {
-                guard let v = l.effects[e.rawValue], v != 0 else { continue }
+            func process(_ e:Effect,_ v:Double,_ local:LocalFX? = nil) {
+                guard v != 0 else { return }
+                let point = local == nil ? l.zoomCenter : local?.center
+                let focus = point.map { CIVector(x:$0.x,y:size.height-$0.y) } ?? center
                 let input = img
                 func apply(_ filter:String,_ args:[String:Any], clamp:Bool = false) {
                     img = (clamp ? img.clampedToExtent() : img).applyingFilter(filter,parameters:args).cropped(to:bounds)
@@ -159,9 +172,9 @@ enum Engine {
                 switch e {
                 case .gaussian: apply("CIGaussianBlur",["inputRadius":v],clamp:true)
                 case .boxBlur: apply("CIBoxBlur",["inputRadius":v],clamp:true)
-                case .unsharp: apply("CIUnsharpMask",["inputRadius":l.unsharpRadius ?? 2,"inputIntensity":v],clamp:true)
+                case .unsharp: apply("CIUnsharpMask",["inputRadius":local?.radius ?? l.unsharpRadius ?? 2,"inputIntensity":v],clamp:true)
                 case .noiseReduction: apply("CINoiseReduction",["inputNoiseLevel":v*0.1,"inputSharpness":0],clamp:true)
-                case .motion: apply("CIMotionBlur",["inputRadius":v,"inputAngle":(l.motionAngle ?? 0)*Double.pi/180],clamp:true)
+                case .motion: apply("CIMotionBlur",["inputRadius":v,"inputAngle":(local?.angle ?? l.motionAngle ?? 0)*Double.pi/180],clamp:true)
                 case .zoom: apply("CIZoomBlur",["inputAmount":v,"inputCenter":focus],clamp:true)
                 case .exposure: apply("CIExposureAdjust",["inputEV":v])
                 case .brightness: apply("CIColorControls",["inputBrightness":v])
@@ -192,10 +205,20 @@ enum Engine {
                     let sum = red.applyingFilter("CIAdditionCompositing",parameters:["inputBackgroundImage":green]).applyingFilter("CIAdditionCompositing",parameters:["inputBackgroundImage":blue])
                     img = sum.applyingFilter("CISourceInCompositing",parameters:["inputBackgroundImage":source]).cropped(to:bounds)
                 }
-                if let bitmap = l.regions?[e.rawValue],let region = CIImage(image:bitmap.wrappedValue) {
+                if let bitmap = local?.mask ?? l.regions?[e.rawValue],var region = CIImage(image:bitmap.wrappedValue) {
+                    if let local {
+                        if local.feather > 0 {
+                            region = region.clampedToExtent().applyingFilter("CIGaussianBlur",parameters:["inputRadius":local.feather]).cropped(to:bounds)
+                        }
+                        if local.opacity < 1 {
+                            region = region.applyingFilter("CIColorMatrix",parameters:["inputAVector":CIVector(x:0,y:0,z:0,w:local.opacity)])
+                        }
+                    }
                     img = img.applyingFilter("CIBlendWithAlphaMask",parameters:["inputBackgroundImage":input,"inputMaskImage":region]).cropped(to:bounds)
                 }
             }
+            for e in Effect.allCases { process(e,l.effects[e.rawValue] ?? 0) }
+            for item in l.localFX ?? [] where item.enabled { process(item.effect,item.value,item) }
             if let lut = l.lut {
                 img = img.applyingFilter("CIColorCubeWithColorSpace",parameters:["inputCubeDimension":lut.n,"inputCubeData":lut.data,"inputColorSpace":CGColorSpace(name:CGColorSpace.sRGB)!])
             }
