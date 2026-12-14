@@ -18,10 +18,10 @@ extension Editor {
                             }
                         }
                     }
-                    if let image = comparing ? studio.layer.image : studio.preview {
+                    if let image = studio.preview {
                         Image(uiImage:image).resizable().interpolation(.high)
                     }
-                    if let selection = studio.project.selection {
+                    if let selection = studio.project.selection, tool != .adjust {
                         Image(uiImage:selection.wrappedValue).renderingMode(.template).resizable()
                             .foregroundColor(accent.opacity(0.26))
                     }
@@ -86,9 +86,15 @@ extension Editor {
                 if points.isEmpty { points.append(start) }
                 points.append(pt)
             }
-        }.onEnded { _ in
+        }.onEnded { value in
             defer { points = []; movingFrom = nil }
             if tool == .move && movingFrom != nil { studio.save() }
+            if tool == .adjust && effect == .zoom && magnify == 1 {
+                let x = (value.location.x-area.width/2-pan.width)/factor+size.width/2
+                let y = (value.location.y-area.height/2-pan.height)/factor+size.height/2
+                let pt = CGPoint(x:x,y:y).applying(studio.layer.transform.inverted())
+                if studio.project.bounds.contains(pt) { studio.edit { $0.current.zoomCenter = pt } }
+            }
             applyPath()
         }
     }
@@ -110,21 +116,7 @@ extension Editor {
     @ViewBuilder var options: some View {
         HStack(spacing:8) {
             switch tool {
-            case .adjust:
-                Menu {
-                    ForEach(Effect.allCases,id:\.rawValue) { e in
-                        Button { effect = e } label: {
-                            Label(t(e.label),systemImage:e == effect ? "checkmark" : (studio.layer.effects[e.rawValue,default:0] == 0 ? "circle" : "circle.fill"))
-                        }
-                    }
-                } label: { Text(t(effect.label)+" ⌄").lineLimit(2).frame(maxWidth:112,alignment:.leading) }
-                control(Binding(get:{studio.layer.effects[effect.rawValue] ?? 0},set:{ studio.project.current.effects[effect.rawValue] = $0; studio.render() }),effect.range)
-                Menu {
-                    Button(t("Сбросить эффект|Reset effect|重置效果")) { studio.edit { $0.current.effects[effect.rawValue] = nil } }
-                    Button(t("Убрать LUT|Remove LUT|移除 LUT")) { studio.edit { $0.current.lut = nil } }.disabled(studio.layer.lut == nil)
-                    Button(t("Сбросить всё|Reset all|全部重置")) { studio.edit { $0.current.effects = [:]; $0.current.lut = nil } }
-                    Button(t("Импорт|Import|导入")) { showImport = true }
-                } label: { glyph("ellipsis.circle") }
+            case .adjust: filterPanel
             case .move:
                 Button(t(rotateControl ? "Угол|Angle|角度" : "Размер|Scale|缩放")+" ⇄") { rotateControl.toggle() }
                 if rotateControl { control(property(\.angle),-180...180) }

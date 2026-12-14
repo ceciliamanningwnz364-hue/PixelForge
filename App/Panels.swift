@@ -131,8 +131,18 @@ extension Editor {
                 studio.edit { $0.current.lut = cube }
                 tool = .adjust
             case "pfpreset":
-                let fx = try JSONDecoder().decode(Preset.self,from:data).checked()
-                studio.edit { $0.current.effects = fx }
+                let preset = try JSONDecoder().decode(Preset.self,from:data)
+                let fx = try preset.checked()
+                studio.edit { p in
+                    p.current.effects = fx
+                    p.current.motionAngle = preset.motionAngle
+                    p.current.unsharpRadius = preset.unsharpRadius
+                    p.current.zoomCenter = nil
+                    p.current.regions = nil
+                    if p.selection != nil {
+                        for e in Effect.allCases where fx[e.rawValue,default:0] != 0 { p.setRegion(e) }
+                    }
+                }
                 tool = .adjust
             default: throw CocoaError(.fileReadUnknown)
             }
@@ -145,7 +155,7 @@ extension Editor {
             let url = FileManager.default.temporaryDirectory.appendingPathComponent("PixelForge-"+UUID().uuidString+"."+ext)
             do {
                 let data:Data?
-                if ext == "pfpreset" { data = try JSONEncoder().encode(Preset(effects:p.current.effects)) }
+                if ext == "pfpreset" { data = try JSONEncoder().encode(Preset(effects:p.current.effects,motionAngle:p.current.motionAngle,unsharpRadius:p.current.unsharpRadius)) }
                 else if let image = Engine.render(p) {
                     if ext == "png" { data = image.pngData() }
                     else {

@@ -37,7 +37,10 @@ struct Cube: Codable {
 
 struct Preset: Codable {
     var effects: [Int:Double]
+    var motionAngle:Double?
+    var unsharpRadius:Double?
     func checked() throws -> [Int:Double] {
+        guard (-180.0...180.0).contains(motionAngle ?? 0), (0.1...100.0).contains(unsharpRadius ?? 2) else { throw CocoaError(.fileReadCorruptFile) }
         for (i,v) in effects {
             guard let effect = Effect(rawValue:i),effect.range.contains(v) else { throw CocoaError(.fileReadCorruptFile) }
         }

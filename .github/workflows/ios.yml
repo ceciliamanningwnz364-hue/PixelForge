@@ -16,8 +16,12 @@ jobs:
         with:
           persist-credentials: false
       - run: |
-          if ! command -v xcodegen; then brew install xcodegen; fi
-          xcodegen generate
+          curl --retry 3 -fsSL https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip -o xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  xcodegen.zip" | shasum -a 256 -c -
+          unzip -q xcodegen.zip
+          ./xcodegen/bin/xcodegen generate
+      - name: Compile and package iOS
+        run: |
           xcodebuild -project PixelForge.xcodeproj -scheme PixelForge -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO build -quiet
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/PixelForge.app Payload/

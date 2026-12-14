@@ -2,13 +2,15 @@ import UIKit
 import CoreImage
 
 enum Effect: Int, CaseIterable {
-    case gaussian, motion, zoom, exposure, brightness, contrast, saturation, warmth, hue, highlights, shadows, sharpness, bloom, vignette, sepia, mono, invert, pixels, rgb
+    case gaussian, motion, zoom, exposure, brightness, contrast, saturation, warmth, hue, highlights, shadows, sharpness, bloom, vignette, sepia, mono, invert, pixels, rgb, boxBlur, unsharp, noiseReduction
     var label: String {
-        ["Размытие по Гауссу|Gaussian blur|高斯模糊","В движении|Motion blur|动感模糊","Радиальное|Zoom blur|缩放模糊","Экспозиция|Exposure|曝光","Яркость|Brightness|亮度","Контраст|Contrast|对比度","Насыщенность|Saturation|饱和度","Температура|Temperature|色温","Тон|Hue|色相","Света|Highlights|高光","Тени|Shadows|阴影","Резкость|Sharpen|锐化","Свечение|Bloom|辉光","Виньетка|Vignette|暗角","Сепия|Sepia|褐色","Чёрно-белый|Monochrome|黑白","Инверсия|Invert|反色","Мозаика|Pixelate|像素化","Сдвиг RGB|RGB split|色差"][rawValue]
+        ["Размытие по Гауссу|Gaussian blur|高斯模糊","В движении|Motion blur|动感模糊","Радиальное|Zoom blur|缩放模糊","Экспозиция|Exposure|曝光","Яркость|Brightness|亮度","Контраст|Contrast|对比度","Насыщенность|Saturation|饱和度","Температура|Temperature|色温","Тон|Hue|色相","Света|Highlights|高光","Тени|Shadows|阴影","Резкость|Sharpen|锐化","Свечение|Bloom|辉光","Виньетка|Vignette|暗角","Сепия|Sepia|褐色","Чёрно-белый|Monochrome|黑白","Инверсия|Invert|反色","Мозаика|Pixelate|像素化","Сдвиг RGB|RGB split|色差","Размытие по рамке|Box blur|方框模糊","Контурная резкость|Unsharp mask|USM 锐化","Подавление шума|Noise reduction|降噪"][rawValue]
     }
     var range: ClosedRange<Double> {
         switch self {
-        case .gaussian,.motion,.zoom,.pixels,.rgb: return 0...80
+        case .gaussian: return 0...250
+        case .unsharp: return 0...5
+        case .motion,.zoom,.pixels,.rgb,.boxBlur: return 0...80
         case .exposure: return -4...4
         case .brightness,.warmth,.contrast,.saturation,.shadows: return -1...1
         case .hue: return -180...180
@@ -31,6 +33,10 @@ struct Layer: Identifiable, Codable {
     var scale = 1.0
     var angle = 0.0
     var effects = [Int:Double]()
+    var regions: [Int:Bitmap]?
+    var motionAngle: Double?
+    var zoomCenter: CGPoint?
+    var unsharpRadius: Double?
     static let modes = ["CISourceOverCompositing","CIMultiplyBlendMode","CIScreenBlendMode","CIOverlayBlendMode","CISoftLightBlendMode","CIHardLightBlendMode","CIDifferenceBlendMode","CIDarkenBlendMode","CILightenBlendMode","CIColorDodgeBlendMode"]
     static let names = ["Обычный|Normal|正常","Умножение|Multiply|正片叠底","Экран|Screen|滤色","Перекрытие|Overlay|叠加","Мягкий свет|Soft light|柔光","Жёсткий свет|Hard light|强光","Разница|Difference|差值","Темнее|Darken|变暗","Светлее|Lighten|变亮","Осветление основы|Color dodge|颜色减淡"]
     var transform: CGAffineTransform {
@@ -100,13 +106,24 @@ struct Project: Codable {
                 c.concatenate(layer.transform)
                 layer.image.draw(at:.zero)
             }
-            if let mask = layer.mask {
-                result.mask = Bitmap(wrappedValue:raster(output) { c in
+            func transformMask(_ mask:Bitmap) -> Bitmap {
+                Bitmap(wrappedValue:raster(output) { c in
                     if rotate { c.translateBy(x:output.width,y:0); c.rotate(by:.pi/2) }
                     c.translateBy(x:-rect.minX,y:-rect.minY)
                     c.concatenate(layer.transform)
                     mask.wrappedValue.draw(at:.zero)
                 })
+            }
+            result.mask = layer.mask.map(transformMask)
+            result.regions = layer.regions?.mapValues(transformMask)
+            if let center = layer.zoomCenter {
+                let old = center.applying(layer.transform)
+                let translated = CGPoint(x:old.x-rect.minX,y:old.y-rect.minY)
+                result.zoomCenter = rotate ? CGPoint(x:output.width-translated.y,y:translated.x) : translated
+            }
+            if rotate || layer.angle != 0 {
+                let angle = (layer.motionAngle ?? 0)-layer.angle-(rotate ? 90 : 0)
+                result.motionAngle = angle.truncatingRemainder(dividingBy:180)
             }
             result.offset = .zero
             result.angle = 0
@@ -132,15 +149,20 @@ enum Engine {
         for l in p.layers where l.visible && l.opacity > 0 {
             guard var img = CIImage(image:l.image) else { return nil }
             let center = CIVector(x:bounds.midX,y:bounds.midY)
+            let focus = l.zoomCenter.map { CIVector(x:$0.x,y:size.height-$0.y) } ?? center
             for e in Effect.allCases {
                 guard let v = l.effects[e.rawValue], v != 0 else { continue }
+                let input = img
                 func apply(_ filter:String,_ args:[String:Any], clamp:Bool = false) {
                     img = (clamp ? img.clampedToExtent() : img).applyingFilter(filter,parameters:args).cropped(to:bounds)
                 }
                 switch e {
                 case .gaussian: apply("CIGaussianBlur",["inputRadius":v],clamp:true)
-                case .motion: apply("CIMotionBlur",["inputRadius":v],clamp:true)
-                case .zoom: apply("CIZoomBlur",["inputAmount":v,"inputCenter":center],clamp:true)
+                case .boxBlur: apply("CIBoxBlur",["inputRadius":v],clamp:true)
+                case .unsharp: apply("CIUnsharpMask",["inputRadius":l.unsharpRadius ?? 2,"inputIntensity":v],clamp:true)
+                case .noiseReduction: apply("CINoiseReduction",["inputNoiseLevel":v*0.1,"inputSharpness":0],clamp:true)
+                case .motion: apply("CIMotionBlur",["inputRadius":v,"inputAngle":(l.motionAngle ?? 0)*Double.pi/180],clamp:true)
+                case .zoom: apply("CIZoomBlur",["inputAmount":v,"inputCenter":focus],clamp:true)
                 case .exposure: apply("CIExposureAdjust",["inputEV":v])
                 case .brightness: apply("CIColorControls",["inputBrightness":v])
                 case .contrast: apply("CIColorControls",["inputContrast":1+v])
@@ -169,6 +191,9 @@ enum Engine {
                     let blue = band("inputBVector",-v)
                     let sum = red.applyingFilter("CIAdditionCompositing",parameters:["inputBackgroundImage":green]).applyingFilter("CIAdditionCompositing",parameters:["inputBackgroundImage":blue])
                     img = sum.applyingFilter("CISourceInCompositing",parameters:["inputBackgroundImage":source]).cropped(to:bounds)
+                }
+                if let bitmap = l.regions?[e.rawValue],let region = CIImage(image:bitmap.wrappedValue) {
+                    img = img.applyingFilter("CIBlendWithAlphaMask",parameters:["inputBackgroundImage":input,"inputMaskImage":region]).cropped(to:bounds)
                 }
             }
             if let lut = l.lut {
@@ -231,5 +256,25 @@ extension Project {
             c.clip()
             layer.image.draw(at:CGPoint(x:to.x-from.x,y:to.y-from.y))
         }
+    }
+}
+
+extension Project {
+    mutating func setRegion(_ e:Effect) {
+        if let selection {
+            let local = current.transform.isIdentity ? selection.wrappedValue : inLayer(selection.wrappedValue)
+            var regions = current.regions ?? [:]
+            regions[e.rawValue] = Bitmap(wrappedValue:local)
+            current.regions = regions
+        } else {
+            current.regions?[e.rawValue] = nil
+        }
+    }
+    mutating func resetEffect(_ e:Effect) {
+        current.effects[e.rawValue] = nil
+        current.regions?[e.rawValue] = nil
+        if e == .motion { current.motionAngle = nil }
+        if e == .zoom { current.zoomCenter = nil }
+        if e == .unsharp { current.unsharpRadius = nil }
     }
 }

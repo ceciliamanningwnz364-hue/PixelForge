@@ -143,3 +143,34 @@ extension Tests {
         XCTAssertNil(pixels.sample(CGPoint(x:-1,y:45)))
     }
 }
+
+extension Tests {
+    func testGaussianZeroAndRegionalEdge() throws {
+        var p = Project.blank(size)
+        p.drawShape(.rectangle,.zero,CGPoint(x:32,y:64),color:.black,secondary:.white,width:1,filled:true,sides:4)
+        let before = try XCTUnwrap(Engine.render(p)?.pngData())
+        p.current.effects[Effect.gaussian.rawValue] = 0
+        XCTAssertEqual(before,Engine.render(p)?.pngData())
+        let right = try XCTUnwrap(p.marquee(.box,[CGPoint(x:32,y:0),CGPoint(x:64,y:64)]))
+        p.select(right,mode:.replace)
+        p.setRegion(.gaussian)
+        p.selection = nil
+        p.current.effects[Effect.gaussian.rawValue] = 7
+        XCTAssertLessThan(try pixel(p,31,32)[0],3)
+        XCTAssertLessThan(try pixel(p,32,32)[0],253)
+        XCTAssertGreaterThan(try pixel(p,63,32)[0],250)
+        XCTAssertEqual(try pixel(p,63,32)[3],255)
+        let loaded = try PropertyListDecoder().decode(Project.self,from:PropertyListEncoder().encode(p))
+        XCTAssertEqual(try pixel(loaded,32,32),try pixel(p,32,32))
+        p.resetEffect(.gaussian)
+        XCTAssertEqual(before,Engine.render(p)?.pngData())
+    }
+    func testMotionAngle() throws {
+        var p = Project.blank(size)
+        p.paint([CGPoint(x:32,y:32)],width:6,color:.black,erase:false)
+        p.current.effects[Effect.motion.rawValue] = 12
+        XCTAssertLessThan(try pixel(p,39,32)[0],try pixel(p,32,39)[0])
+        p.current.motionAngle = 90
+        XCTAssertGreaterThan(try pixel(p,39,32)[0],try pixel(p,32,39)[0])
+    }
+}

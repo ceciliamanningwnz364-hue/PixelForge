@@ -59,6 +59,8 @@ struct Editor: View {
     @State var reveal = false
     @State var rotateControl = false
     @State var cropRect: CGRect?
+    @State var adjusting = false
+    @State var editingParameter = false
     @State var comparing = false
     @State var movingFrom: CGSize?
     let accent = Color(red:0.54,green:0.81,blue:1)

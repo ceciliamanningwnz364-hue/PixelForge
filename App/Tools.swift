@@ -101,7 +101,7 @@ extension Project {
                 c.setStrokeColor(color.cgColor)
                 c.setFillColor(color.cgColor)
                 c.addPath(shapePath(tool,a,b,sides))
-                c.drawPath(filled && tool != .line ? .fill : .stroke)
+                c.drawPath(using:filled && tool != .line ? .fill : .stroke)
             }
         }
     }
