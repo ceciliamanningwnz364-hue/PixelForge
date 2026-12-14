@@ -11,8 +11,8 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      RUN_ID: "49366550816"
-      REVISION: "64d5b3cc0874df7a8bd263dfaaf2989ea28cc269"
+      RUN_ID: "49366941527"
+      REVISION: "94254f8fa8859134913f17bcc664bd410ab709c4"
     steps:
       - name: Verify native build and publish
         run: |
