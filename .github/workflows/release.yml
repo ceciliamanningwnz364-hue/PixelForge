@@ -1,0 +1,22 @@
+name: Publish tested build
+on:
+  push:
+    branches: [publish-native]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: "49351949073"
+      REVISION: "5d37d62020c2ea5a21b7eae28ccc6ac2070b5a89"
+    steps:
+      - name: Verify native build and publish
+        run: |
+          test "$(gh run view "$RUN_ID" --json headSha --jq .headSha)" = "$REVISION"
+          gh run download "$RUN_ID" -n PixelForge-unsigned
+          unzip -tq PixelForge-unsigned.ipa
+          gh release create v0.2.0 PixelForge-unsigned.ipa --target "$REVISION" --title "PixelForge 0.2 · Native Swift" --prerelease --notes "Native SwiftUI and Core Image editor for iOS 16+. Unsigned IPA, signing required. Local draft, masks, 19 adjustments, custom fonts, LUTs and presets. Engine tests passed in simulator. Screenshot step failed after XCTest shut down the simulator. Physical devices not yet verified."
