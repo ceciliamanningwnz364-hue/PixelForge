@@ -1,30 +1,39 @@
 name: iOS
 on: [push, workflow_dispatch]
 permissions:
-  contents: write
+  contents: read
 jobs:
-  package:
+  native:
     runs-on: macos-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - run: |
           brew install xcodegen
           xcodegen generate
-          xcodebuild -project PixelForge.xcodeproj -scheme PixelForge -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+          xcodebuild -project PixelForge.xcodeproj -scheme PixelForge -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO build -quiet
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/PixelForge.app Payload/
-          test -s Payload/PixelForge.app/index.html
-          test -x Payload/PixelForge.app/PixelForge
-          plutil -lint Payload/PixelForge.app/Info.plist
+          test -s Payload/PixelForge.app/Assets.car
+          test ! -f Payload/PixelForge.app/index.html
           lipo Payload/PixelForge.app/PixelForge -verify_arch arm64
-          cmp App/index.html Payload/PixelForge.app/index.html
           zip -qr PixelForge-unsigned.ipa Payload
-          unzip -t PixelForge-unsigned.ipa
+          unzip -tq PixelForge-unsigned.ipa
       - uses: actions/upload-artifact@v4
         with:
           name: PixelForge-unsigned
           path: PixelForge-unsigned.ipa
-      - if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" PixelForge-unsigned.ipa --prerelease --notes "Unsigned iOS prototype. Requires signing. No automatic project saving."
+      - name: Simulator tests
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for r,ds in sorted(json.load(sys.stdin)["devices"].items(),reverse=True) if "iOS" in r for d in ds if d["name"].startswith("iPhone")))')
+          xcodebuild test -scheme PixelForge -destination "id=$UDID" -parallel-testing-enabled NO -derivedDataPath build -quiet
+          xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/PixelForge.app
+          xcrun simctl launch "$UDID" org.pixelforge.localeditor
+          sleep 5
+          xcrun simctl io "$UDID" screenshot Studio.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Studio
+          path: Studio.png
