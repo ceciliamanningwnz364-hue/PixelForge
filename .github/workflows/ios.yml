@@ -14,7 +14,12 @@ jobs:
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/PixelForge.app Payload/
           test -s Payload/PixelForge.app/index.html
+          test -x Payload/PixelForge.app/PixelForge
+          plutil -lint Payload/PixelForge.app/Info.plist
+          lipo -verify_arch arm64 Payload/PixelForge.app/PixelForge
+          cmp App/index.html Payload/PixelForge.app/index.html
           zip -qr PixelForge-unsigned.ipa Payload
+          unzip -t PixelForge-unsigned.ipa
       - uses: actions/upload-artifact@v4
         with:
           name: PixelForge-unsigned
