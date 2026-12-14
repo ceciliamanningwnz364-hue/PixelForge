@@ -1,0 +1,37 @@
+name: iPhone screenshot
+on:
+  push:
+    branches: [screenshot]
+permissions:
+  contents: write
+jobs:
+  preview:
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Boot iPhone simulator
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for r,ds in sorted(json.load(sys.stdin)["devices"].items(),reverse=True) if "iOS" in r for d in ds if d["name"].startswith("iPhone")))')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+      - name: Build SwiftUI app
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          xcodebuild build -scheme PixelForge -configuration Debug -destination "id=$UDID" -derivedDataPath build -quiet
+      - name: Take screenshot
+        run: |
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/PixelForge.app
+          xcrun simctl launch "$UDID" org.pixelforge.localeditor
+          sleep 12
+          xcrun simctl io "$UDID" screenshot Studio.png
+      - name: Save preview as draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create native-preview Studio.png --draft --target "$GITHUB_SHA" --title "Simulator preview" --notes "Temporary screenshot for review."
