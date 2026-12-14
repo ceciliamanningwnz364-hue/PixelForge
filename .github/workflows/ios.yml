@@ -1,0 +1,25 @@
+name: iOS
+on: [push, workflow_dispatch]
+permissions:
+  contents: write
+jobs:
+  package:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          brew install xcodegen
+          xcodegen generate
+          xcodebuild -project PixelForge.xcodeproj -scheme PixelForge -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/PixelForge.app Payload/
+          test -s Payload/PixelForge.app/index.html
+          zip -qr PixelForge-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PixelForge-unsigned
+          path: PixelForge-unsigned.ipa
+      - if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" PixelForge-unsigned.ipa --prerelease --notes "Unsigned iOS prototype. Requires signing. No automatic project saving."
