@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, native, tools, objects]
+    paths-ignore: ["**.md"]
 permissions:
   contents: read
 jobs:
