@@ -232,3 +232,17 @@ extension Tests {
         XCTAssertEqual(try pixel(p,15,22)[0],255)
     }
 }
+
+extension Tests {
+    func testFullSizeBlankPreviewAndPNG() throws {
+        let p = Project.blank(CGSize(width:1440,height:1440))
+        let preview = try XCTUnwrap(Engine.render(p,limit:1600))
+        let export = try XCTUnwrap(Engine.render(p)?.pngData())
+        let restored = try XCTUnwrap(UIImage(data:export))
+        for image in [preview,restored] {
+            let buffer = try XCTUnwrap(Pixels(image))
+            XCTAssertEqual(buffer.rgba.count,1440*1440*4)
+            XCTAssertTrue(buffer.rgba.allSatisfy { $0 == 255 })
+        }
+    }
+}
