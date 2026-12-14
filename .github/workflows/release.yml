@@ -1,0 +1,25 @@
+name: Publish tested native release
+on:
+  push:
+    branches: [publish-objects]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: "49366550816"
+      REVISION: "64d5b3cc0874df7a8bd263dfaaf2989ea28cc269"
+    steps:
+      - name: Verify native build and publish
+        run: |
+          test "$(gh run view "$RUN_ID" --json headSha --jq .headSha)" = "$REVISION"
+          test "$(gh run view "$RUN_ID" --json jobs --jq '.jobs[].steps[]|select(.name=="XCTest")|.conclusion')" = success
+          gh run download "$RUN_ID" -n PixelForge-unsigned
+          unzip -tq PixelForge-unsigned.ipa
+          files=(PixelForge-unsigned.ipa)
+          if gh run download "$RUN_ID" -n Studio && test -s Studio.png; then files+=(Studio.png); fi
+          gh release create v0.4.0 "${files[@]}" --target "$REVISION" --title "PixelForge 0.4 · Object effects" --prerelease --notes "Native Swift editor for iPhone, iOS 16+. Unsigned IPA, signing required. Tap a single object or drag a box (iOS 17+), refine with the selection brush, then choose Blur or Effects. Each local effect has its own mask, feathering and opacity. Use the fx menu to edit, hide, reorder or remove filters. Manual selections are available on iOS 16. Engine tests on an iPhone simulator. Not yet verified on physical devices."
