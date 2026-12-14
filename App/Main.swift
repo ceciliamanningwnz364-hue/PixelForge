@@ -23,6 +23,9 @@ struct Editor: View {
     @AppStorage("language") var language = Locale.preferredLanguages.first?.hasPrefix("ru") == true ? 0 : (Locale.preferredLanguages.first?.hasPrefix("zh") == true ? 2 : 1)
     @Environment(\.scenePhase) var phase
     @State var tool = Tool.adjust
+    @State var vertices = [CGPoint]()
+    @State var samples = [String]()
+    @State var baseline:UIImage?
     @State var combine = CombineMode.replace
     @State var tolerance = 32.0
     @State var strength = 40.0
@@ -66,7 +69,7 @@ struct Editor: View {
         return parts.indices.contains(language) ? parts[language] : parts[0]
     }
     func resetView() {
-        zoom = 1; pan = .zero; cropRect = nil; source = nil; points = []
+        zoom = 1; pan = .zero; cropRect = nil; source = nil; points = []; vertices = []; baseline = nil; samples = []
     }
     var body: some View {
         VStack(spacing:0) {
@@ -106,7 +109,7 @@ struct Editor: View {
             Button("OK") { studio.error = nil }
         } message: { Text(t(studio.error ?? "")) }
         .onChange(of:phase) { if $0 != .active && studio.saving { studio.save(now:true) } }
-        .onChange(of:studio.layer.id) { _ in source = nil; cropRect = nil }
+        .onChange(of:studio.layer.id) { _ in source = nil; cropRect = nil; vertices = []; baseline = nil }
         .onReceive(NotificationCenter.default.publisher(for:UIApplication.didReceiveMemoryWarningNotification)) { _ in studio.trim() }
     }
 

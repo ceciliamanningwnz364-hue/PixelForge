@@ -9,14 +9,14 @@ jobs:
   native:
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
-    runs-on: macos-latest
-    timeout-minutes: 25
+    runs-on: macos-15-intel
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - run: |
-          brew install xcodegen
+          if ! command -v xcodegen; then brew install xcodegen; fi
           xcodegen generate
           xcodebuild -project PixelForge.xcodeproj -scheme PixelForge -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO build -quiet
           mkdir Payload
@@ -30,10 +30,16 @@ jobs:
         with:
           name: PixelForge-unsigned
           path: PixelForge-unsigned.ipa
-      - name: Simulator tests
+      - name: Configure simulator
         run: |
           UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for r,ds in sorted(json.load(sys.stdin)["devices"].items(),reverse=True) if "iOS" in r for d in ds if d["name"].startswith("iPhone")))')
+          xcrun simctl boot "$UDID" || xcrun simctl bootstatus "$UDID" -b
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+      - name: XCTest
+        run: |
           xcodebuild test -scheme PixelForge -destination "id=$UDID" -parallel-testing-enabled NO -derivedDataPath build -quiet
+      - name: Screenshot
+        run: |
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/PixelForge.app
           xcrun simctl launch "$UDID" org.pixelforge.localeditor

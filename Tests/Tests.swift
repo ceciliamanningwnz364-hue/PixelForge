@@ -126,3 +126,20 @@ extension Tests {
         XCTAssertEqual(Double(try pixel(p)[0]),Double(first),accuracy:5)
     }
 }
+
+extension Tests {
+    func testSnapshotAndSampler() throws {
+        var p = Project.blank(size)
+        let before = p.current.image
+        let point = CGPoint(x:10,y:15)
+        p.paint([point],width:6,color:.blue,erase:false)
+        let pixels = try XCTUnwrap(Pixels(p.current.image))
+        var red:CGFloat = 0,green:CGFloat = 0,blue:CGFloat = 0,alpha:CGFloat = 0
+        try XCTUnwrap(pixels.sample(point)).getRed(&red,green:&green,blue:&blue,alpha:&alpha)
+        XCTAssertLessThan(red,0.1)
+        XCTAssertGreaterThan(blue,0.9)
+        p.detailBrush(.historyBrush,path:[point],width:10,strength:1,color:.black,history:before)
+        XCTAssertGreaterThan(try pixel(p,10,15)[0],250)
+        XCTAssertNil(pixels.sample(CGPoint(x:-1,y:45)))
+    }
+}

@@ -33,11 +33,17 @@ extension Editor {
                     if let s = source,tool == .clone {
                         Image(systemName:"scope").foregroundColor(.white).shadow(radius:2).position(x:s.x*scale,y:s.y*scale)
                     }
+                    if tool == .polyLasso && !vertices.isEmpty {
+                        Path { outline in
+                            outline.addLines(vertices.map { CGPoint(x:$0.x*scale,y:$0.y*scale) })
+                            for v in vertices { outline.addEllipse(in:CGRect(x:v.x*scale-3,y:v.y*scale-3,width:6,height:6)) }
+                        }.stroke(accent,lineWidth:2)
+                    }
                     if let a = points.first,let b = points.last {
                         if tool.shape || [.box,.oval,.gradient,.ruler].contains(tool) {
                             Path(shapePath(tool,a,b,sides)).applying(CGAffineTransform(scaleX:scale,y:scale))
                                 .stroke(accent,style:StrokeStyle(lineWidth:2,dash:[5,3]))
-                        } else if !tool.region && tool != .picker {
+                        } else if !tool.region && ![.picker,.sampler,.polyLasso,.foreground].contains(tool) {
                             Path { path in
                                 path.addLines(points.map { CGPoint(x:$0.x*scale,y:$0.y*scale) })
                             }.stroke(tool == .brush || tool == .pencil ? ink : accent.opacity(0.6),style:StrokeStyle(lineWidth:tool.geometric ? 2 : width*scale,lineCap:.round,lineJoin:.round))

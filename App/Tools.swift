@@ -5,8 +5,15 @@ enum Tool:Int,CaseIterable {
     case move,adjust,brush,erase,mask,lasso,clone,text,crop,hand
     case box,oval,row,column,wand,picker,bucket,magicErase,gradient,pencil
     case blur,sharpen,dodge,burn,sponge,rectangle,ellipse,line,triangle,star,polygon,ruler,zoomIn
+    case polyLasso,foreground,historyBrush,replaceColor,smudge,sampler
     var description:(String,String) {
         switch self {
+        case .polyLasso:return ("point.3.connected.trianglepath.dotted","Контур|Polygon lasso|多边形套索")
+        case .foreground:return ("person.crop.rectangle","Объект|Subject|主体")
+        case .historyBrush:return ("clock.arrow.circlepath","Кисть истории|History brush|历史记录画笔")
+        case .replaceColor:return ("paintbrush","Замена цвета|Replace color|颜色替换")
+        case .smudge:return ("hand.point.up.left","Палец|Smudge|涂抹")
+        case .sampler:return ("eyedropper.halffull","Эталон цвета|Color sampler|颜色取样器")
         case .move:return ("arrow.up.and.down.and.arrow.left.and.right","Сдвиг|Move|移动")
         case .adjust:return ("slider.horizontal.3","Эффекты|Effects|效果")
         case .brush:return ("paintbrush.pointed","Кисть|Brush|画笔")
@@ -45,14 +52,14 @@ enum Tool:Int,CaseIterable {
     var symbol:String { description.0 }
     var name:String { description.1 }
     var geometric:Bool { [.box,.oval,.row,.column,.lasso].contains(self) }
-    var selectionTool:Bool { geometric || self == .wand }
+    var selectionTool:Bool { geometric || [.wand,.polyLasso,.foreground].contains(self) }
     var region:Bool { [.wand,.bucket,.magicErase].contains(self) }
     var shape:Bool { [.rectangle,.ellipse,.line,.triangle,.star,.polygon].contains(self) }
     var local:Bool { [.blur,.sharpen,.dodge,.burn,.sponge].contains(self) }
     static let groups:[[Tool]] = [
-        [.move,.hand,.zoomIn,.ruler],[.adjust],[.box,.oval,.row,.column,.lasso,.wand],
-        [.brush,.pencil,.picker],[.erase,.magicErase],[.mask],[.bucket,.gradient],
-        [.clone,.blur,.sharpen,.dodge,.burn,.sponge],[.text],
+        [.move,.hand,.zoomIn,.ruler],[.adjust],[.box,.oval,.row,.column,.lasso,.polyLasso,.wand,.foreground],
+        [.brush,.pencil,.picker,.sampler,.replaceColor,.historyBrush],[.erase,.magicErase],[.mask],[.bucket,.gradient],
+        [.clone,.blur,.sharpen,.dodge,.burn,.sponge,.smudge],[.text],
         [.rectangle,.ellipse,.triangle,.polygon,.star,.line],[.crop]
     ]
 }

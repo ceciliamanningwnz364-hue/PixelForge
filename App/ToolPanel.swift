@@ -2,6 +2,7 @@ import SwiftUI
 
 extension Editor {
     func activate(_ item:Tool) {
+        vertices = []
         tool = item
         points = []; source = nil; cropRect = nil; movingFrom = nil
         if item == .text { showType = true }
@@ -57,7 +58,25 @@ extension Editor {
         } label: { Image(systemName:"rectangle.dashed").frame(width:34,height:40).foregroundColor(accent) }
     }
     @ViewBuilder var extraOptions:some View {
-        if tool.geometric {
+        if tool == .foreground {
+            Button(t("Выделить объект|Select subject|选择主体")) { selectForeground() }
+        } else if tool == .polyLasso {
+            Text(t("Касайтесь вершин|Tap vertices|点按顶点")+" · "+String(vertices.count))
+            Spacer()
+            Button { if !vertices.isEmpty { vertices.removeLast() } } label: { glyph("arrow.uturn.backward") }
+            Button { closePolygon() } label: { glyph("checkmark.circle.fill") }.disabled(vertices.count < 3)
+        } else if tool == .historyBrush {
+            Button(t(baseline == nil ? "Снимок|Snapshot|快照" : "Обновить|Resample|更新")) { baseline = studio.layer.image }
+            control($width,1...450,tracked:false)
+        } else if tool == .sampler {
+            if samples.isEmpty { Text(t("Коснитесь до 4 точек|Tap up to 4 points|点按最多四个点")) }
+            else {
+                ScrollView(.horizontal,showsIndicators:false) {
+                    HStack { ForEach(samples.indices,id:\.self) { i in Text(samples[i]).font(.caption.monospaced()) } }
+                }
+                Button { samples = [] } label: { glyph("trash") }
+            }
+        } else if tool.geometric {
             Text(t(tool.name))
             Spacer()
             Picker("",selection:$combine) {
@@ -71,7 +90,8 @@ extension Editor {
                 Toggle(t("Все слои|All layers|所有图层"),isOn:$sampleAll)
             } label: { Text(t("Допуск|Tolerance|容差")+" ⌄") }
             control($tolerance,0...255,tracked:false)
-        } else if tool.local {
+        } else if tool.local || tool == .smudge || tool == .replaceColor {
+            if tool == .replaceColor { ColorPicker("",selection:$ink).labelsHidden() }
             VStack(spacing:0) {
                 HStack {
                     Text(t("Размер|Size|大小")).frame(width:78,alignment:.leading)
@@ -116,6 +136,12 @@ extension Editor {
         guard let a = path.first, let b = path.last else { return }
         let p = studio.project
         let tool = self.tool
+        if tool == .polyLasso { vertices.append(b); return }
+        if tool == .foreground { return }
+        if tool == .historyBrush && baseline == nil {
+            studio.error = "Сначала создайте снимок слоя|Take a layer snapshot first|请先创建图层快照"
+            return
+        }
         if tool.geometric {
             let mask = p.marquee(tool,path)
             studio.edit { project in
@@ -134,8 +160,8 @@ extension Editor {
         }
         if tool == .clone && source == nil { source = a; return }
         let color = UIColor(ink), second = UIColor(secondaryInk)
-        let all = sampleAll, connected = self.connected, threshold = Int(tolerance), mode = combine
-        if tool.region || tool == .picker {
+        let all = sampleAll || tool == .sampler, connected = self.connected, threshold = Int(tolerance), mode = combine
+        if tool.region || tool == .picker || tool == .sampler {
             let location = all ? b : b.applying(p.current.transform.inverted())
             studio.busy = true
             DispatchQueue.global(qos:.userInitiated).async {
@@ -145,7 +171,12 @@ extension Editor {
                 let region = tool.region ? pixels?.region(at:location,tolerance:threshold,connected:connected) : nil
                 DispatchQueue.main.async {
                     studio.busy = false
-                    if tool == .picker {
+                    if tool == .sampler, let sampled {
+                        var r:CGFloat = 0, g:CGFloat = 0, b:CGFloat = 0, a:CGFloat = 0
+                        sampled.getRed(&r,green:&g,blue:&b,alpha:&a)
+                        if samples.count == 4 { samples.removeFirst() }
+                        samples.append(String(format:"#%02X%02X%02X",Int(r*255),Int(g*255),Int(b*255)))
+                    } else if tool == .picker {
                         if let sampled { ink = Color(uiColor:sampled) }
                     } else if let region {
                         studio.edit { project in
@@ -165,6 +196,8 @@ extension Editor {
         studio.edit { project in
             switch tool {
             case .brush,.erase,.pencil: project.paint(path,width:width,color:color,erase:tool == .erase,pencil:tool == .pencil)
+            case .smudge,.replaceColor,.historyBrush:
+                project.detailBrush(tool,path:path,width:width,strength:strength/100,color:color,history:baseline)
             case .mask: project.maskStroke(path,width:width,reveal:reveal); return
             case .clone: if let source { project.clone(path,source:source,width:width) }
             default:
