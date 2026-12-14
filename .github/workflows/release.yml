@@ -1,0 +1,25 @@
+name: Publish tested native release
+on:
+  push:
+    branches: [publish-tools]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: "49360187612"
+      REVISION: "a4dcc1a7eb902fb481cea1643ab58c88d9915fef"
+    steps:
+      - name: Verify native build and publish
+        run: |
+          test "$(gh run view "$RUN_ID" --json headSha --jq .headSha)" = "$REVISION"
+          test "$(gh run view "$RUN_ID" --json jobs --jq '.jobs[].steps[]|select(.name=="XCTest")|.conclusion')" = success
+          gh run download "$RUN_ID" -n PixelForge-unsigned
+          unzip -tq PixelForge-unsigned.ipa
+          files=(PixelForge-unsigned.ipa)
+          if gh run download "$RUN_ID" -n Studio && test -s Studio.png; then files+=(Studio.png); fi
+          gh release create v0.3.0 "${files[@]}" --target "$REVISION" --title "PixelForge 0.3 · Selections and retouching" --prerelease --notes "Native Swift editor for iPhone, iOS 16+. Unsigned IPA, signing required. 39 tools and modes, 22 effects, region masks, gradients, retouching, brush history, fonts and LUTs. Apple Vision subject selection requires iOS 17+. Engine tests on an iPhone simulator. Not yet verified on physical devices."
